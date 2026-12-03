@@ -228,7 +228,11 @@ ${rows}
     const port      = Number(process.env.SMTP_PORT || 587);
     const user      = process.env.SMTP_USER;
     const pass      = process.env.SMTP_PASS;
-    const recipient = process.env.MAIL_TO || user;
+    // The general contact form goes to the TI team's inbox; service requests and the
+    // questionnaire keep going to MAIL_TO (demandedusitewebti@).
+    const recipient = isContact
+      ? process.env.MAIL_TO_CONTACT || "ti@leconsortium.coop"
+      : process.env.MAIL_TO || user;
 
     if (!user || !pass) {
       console.error("❌ SMTP_USER or SMTP_PASS missing");
