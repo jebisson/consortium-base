@@ -257,6 +257,51 @@ ${rows}
     });
 
     console.log("📤 Email sent successfully!");
+
+    // ── Copy to the CRM pipeline (lead) ─────────────────────────────────────
+    // Best effort: the email above is the record; a CRM outage must not fail the form.
+    const crmUrl = process.env.CRM_LEADS_URL;
+    const crmSecret = process.env.CRM_LEADS_SECRET;
+    if (crmUrl && crmSecret) {
+      const details: { label: string; value: string }[] = [];
+      const add = (label: string, value?: string) => { if (value) details.push({ label, value }); };
+      add("Service(s) requis", body["service_type"]);
+      add("Déjà membre du Consortium", body["is_member"] && normalize(body["is_member"]));
+      add("Membre d'une fédération ou d'un réseau", body["is_federation"] && normalize(body["is_federation"]));
+      add("Où avez-vous entendu parler de nous", body["heard_about"]);
+      add("Sujet", body["contact_subject"]);
+      add("Type de consultation", body["conseil_type"]);
+      add("Plan de support", body["support_plan"]);
+      if (checkedServices.length) add("Services cochés", checkedServices.join(", "));
+      sliderEntries.forEach(([k, v]) => add(body[`${k}_text`] || k.toUpperCase(), v));
+      add("Score (%)", body["score_percent"]);
+      add("Niveau de maturité", body["score_message"]);
+      try {
+        const res = await fetch(crmUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${crmSecret}` },
+          body: JSON.stringify({
+            tenant: tenantName,
+            form: isContact ? "Contact général" : isSurvey ? "Questionnaire TI" : serviceName,
+            subject: emailSubject,
+            company_name: companyName || body["client_org"] || "",
+            company_type: body["company_type"] || "",
+            contact_name: body["contact_person"] || body["client_nom"] || "",
+            contact_title: body["contact_title"] || "",
+            email,
+            phone,
+            message,
+            users,
+            address: [body["street_address"], body["city"], body["province"], body["postal_code"]].filter(Boolean).join(", "),
+            details,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) console.error("⚠️ CRM lead copy failed:", res.status, await res.text());
+      } catch (err) {
+        console.error("⚠️ CRM lead copy failed:", err);
+      }
+    }
     return new Response("OK", { status: 200 });
   } catch (err: any) {
     console.error("❌ API ERROR:", err);
