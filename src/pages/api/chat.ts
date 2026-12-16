@@ -56,7 +56,7 @@ async function sendAbuseAlert(ip: string, reason: string): Promise<void> {
     });
     await transporter.sendMail({
       from: `"Assistant TI" <${user}>`,
-      to: process.env.MAIL_TO_CONTACT || "ti@leconsortium.coop",
+      to: "support@ressources.coop",
       subject: "⚠️ Abus détecté — Assistant TI (chatbot)",
       html: `<p><strong>IP :</strong> ${ip}</p><p><strong>Raison :</strong> ${reason}</p><p><strong>Heure :</strong> ${new Date().toISOString()}</p>`,
     });
