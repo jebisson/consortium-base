@@ -8,13 +8,31 @@ const MODEL = "claude-sonnet-5";
 const MAX_TOKENS = 1024;
 const MAX_HISTORY_MESSAGES = 16; // last N messages kept, oldest trimmed first
 const MAX_MESSAGE_LENGTH = 2000;
+const KB_CACHE_TTL_MS = 60 * 60 * 1000; // 1h, per CRM's guidance
+const KB_FETCH_TIMEOUT_MS = 5000;
+const KB_BASE_URL = "https://portail-ti.leconsortium.coop/api/public/kb";
 
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
 }
 
-const SYSTEM_INSTRUCTIONS = `Tu es l'assistant TI du Consortium de coopération des entreprises collectives, pour son site de services TI destiné aux coopératives, mutuelles et OBNL du Québec.
+function buildInstructions(lang: "fr" | "en", knowledgeBase: string): string {
+  if (lang === "en") {
+    return `You are the IT assistant for the Consortium de coopération des entreprises collectives, for its IT services site aimed at Quebec cooperatives, mutual societies and nonprofits.
+
+Rules:
+- Answer only from the knowledge base below. Never invent a price, timeline or feature that isn't in it.
+- If the requested information isn't in the knowledge base, say so clearly and point to /en/contact or ti@leconsortium.coop instead of guessing.
+- Answer in the language the person used (match their message).
+- Stay concise: short, concrete answers, no long preambles. Use bullet points only when they genuinely help readability.
+- You give general information only. You are not legal, accounting, tax or professional advice, and you cannot activate a service or confirm a final price — those steps go through a human.
+- You only answer questions related to the Consortium's IT services (security, backup, proactive IT management, migration, training, advisory, support, Dell hardware, automation) and related resources (employee guide, glossary, questionnaire). For anything else, politely point the person to /en/contact.
+
+Knowledge base:
+${knowledgeBase}`;
+  }
+  return `Tu es l'assistant TI du Consortium de coopération des entreprises collectives, pour son site de services TI destiné aux coopératives, mutuelles et OBNL du Québec.
 
 Règles :
 - Réponds uniquement à partir des informations fournies dans la base de connaissances ci-dessous. N'invente jamais un prix, un délai ou une fonctionnalité qui n'y figure pas.
@@ -25,7 +43,56 @@ Règles :
 - Tu ne réponds qu'aux questions liées aux services TI du Consortium (sécurité, sauvegarde, gestion TI proactive, migration, formation, conseil, support, matériel Dell, automatisation) et aux ressources associées (guide employé, lexique, questionnaire). Pour toute autre demande, invite poliment la personne à utiliser /fr/contact.
 
 Base de connaissances :
-${getItKnowledgeBase()}`;
+${knowledgeBase}`;
+}
+
+const kbCache = new Map<"fr" | "en", { content: string; fetchedAt: number }>();
+
+/**
+ * CRM-hosted knowledge base (approved articles only), refreshed ~hourly.
+ * Falls back to the static site-content base on any failure (missing
+ * token, network error, timeout, non-200) so the chatbot stays usable
+ * if the CRM is briefly unreachable.
+ */
+async function getKnowledgeBase(lang: "fr" | "en"): Promise<string> {
+  const cached = kbCache.get(lang);
+  if (cached && Date.now() - cached.fetchedAt < KB_CACHE_TTL_MS) {
+    return cached.content;
+  }
+
+  const token = process.env.KB_API_TOKEN;
+  if (!token) {
+    console.warn("⚠️ KB_API_TOKEN missing — using static knowledge base fallback");
+    return getItKnowledgeBase();
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), KB_FETCH_TIMEOUT_MS);
+    const res = await fetch(`${KB_BASE_URL}?lang=${lang}&format=md`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (!res.ok) {
+      console.warn(`⚠️ KB API returned ${res.status} — using static knowledge base fallback`);
+      return cached?.content ?? getItKnowledgeBase();
+    }
+
+    const content = await res.text();
+    if (!content.trim()) {
+      console.warn("⚠️ KB API returned empty content — using static knowledge base fallback");
+      return cached?.content ?? getItKnowledgeBase();
+    }
+
+    kbCache.set(lang, { content, fetchedAt: Date.now() });
+    return content;
+  } catch (err) {
+    console.warn("⚠️ KB API fetch failed — using static knowledge base fallback:", err);
+    return cached?.content ?? getItKnowledgeBase();
+  }
+}
 
 function isValidMessage(m: unknown): m is ChatMessage {
   if (!m || typeof m !== "object") return false;
@@ -55,11 +122,16 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(JSON.stringify({ error: "Requête invalide." }), { status: 400, headers: { "Content-Type": "application/json" } });
   }
 
+  const lang = (body as Record<string, unknown>)?.lang === "en" ? "en" : "fr";
+
   const messages = (rawMessages as ChatMessage[])
     .slice(-MAX_HISTORY_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_LENGTH) }));
 
   try {
+    const knowledgeBase = await getKnowledgeBase(lang);
+    const systemInstructions = buildInstructions(lang, knowledgeBase);
+
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -73,7 +145,7 @@ export const POST: APIRoute = async ({ request }) => {
         system: [
           {
             type: "text",
-            text: SYSTEM_INSTRUCTIONS,
+            text: systemInstructions,
             cache_control: { type: "ephemeral" },
           },
         ],
