@@ -367,6 +367,7 @@ const starterQuestions = isFr
     const closeBtn = document.getElementById("chatCloseBtn");
     const chatLog = document.getElementById("chatLog");
     const emptyState = document.getElementById("chatEmptyState");
+    const emptyStateHtml = emptyState ? emptyState.outerHTML : "";
     const chatForm = document.getElementById("chatForm");
     const chatInput = document.getElementById("chatInput");
     const sendBtn = document.getElementById("chatSendBtn");
@@ -424,7 +425,25 @@ const starterQuestions = isFr
       history.forEach((m) => addBubble(m.role, m.content));
     }
 
+    function bindStarters() {
+      chatLog.querySelectorAll(".chat-starter").forEach((btn) => {
+        btn.addEventListener("click", () => sendMessage(btn.getAttribute("data-prompt")));
+      });
+    }
+
+    function resetChat() {
+      history = [];
+      try {
+        sessionStorage.removeItem(HISTORY_KEY);
+      } catch {
+        /* ignore */
+      }
+      chatLog.innerHTML = emptyStateHtml;
+      bindStarters();
+    }
+
     function setOpen(open) {
+      const wasOpen = widget.classList.contains("open");
       widget.classList.toggle("open", open);
       bubbleBtn.setAttribute("aria-expanded", String(open));
       iconOpen.style.display = open ? "none" : "block";
@@ -437,6 +456,8 @@ const starterQuestions = isFr
       if (open) {
         bubbleLabel.classList.remove("show");
         setTimeout(() => chatInput.focus(), 150);
+      } else if (wasOpen) {
+        resetChat();
       }
     }
 
@@ -445,9 +466,7 @@ const starterQuestions = isFr
     });
     closeBtn.addEventListener("click", () => setOpen(false));
 
-    document.querySelectorAll(".chat-starter").forEach((btn) => {
-      btn.addEventListener("click", () => sendMessage(btn.getAttribute("data-prompt")));
-    });
+    bindStarters();
 
     async function sendMessage(rawText) {
       const text = (rawText ?? chatInput.value).trim();
