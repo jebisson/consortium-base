@@ -48,23 +48,13 @@ ${knowledgeBase}`;
 
 const kbCache = new Map<"fr" | "en", { content: string; fetchedAt: number }>();
 
-class KbFetchError extends Error {}
-
 /**
  * CRM-hosted knowledge base (approved articles only), refreshed ~hourly.
  * Falls back to the static site-content base on any failure (missing
  * token, network error, timeout, non-200) so the chatbot stays usable
  * if the CRM is briefly unreachable.
- *
- * TEMP (debug/testing only): set KB_DEBUG_NO_FALLBACK=1 to throw instead
- * of falling back, so a broken/missing remote KB is visible in the chat
- * response rather than silently masked by the static fallback. Remove
- * this flag (and its one call site below) once remote KB wiring is
- * confirmed working in production.
  */
 async function getKnowledgeBase(lang: "fr" | "en"): Promise<string> {
-  const strict = process.env.KB_DEBUG_NO_FALLBACK === "1";
-
   const cached = kbCache.get(lang);
   if (cached && Date.now() - cached.fetchedAt < KB_CACHE_TTL_MS) {
     return cached.content;
@@ -72,7 +62,6 @@ async function getKnowledgeBase(lang: "fr" | "en"): Promise<string> {
 
   const token = process.env.KB_API_TOKEN;
   if (!token) {
-    if (strict) throw new KbFetchError("KB_API_TOKEN is not set on this deployment.");
     console.warn("⚠️ KB_API_TOKEN missing — using static knowledge base fallback");
     return getItKnowledgeBase();
   }
@@ -87,14 +76,12 @@ async function getKnowledgeBase(lang: "fr" | "en"): Promise<string> {
     clearTimeout(timeout);
 
     if (!res.ok) {
-      if (strict) throw new KbFetchError(`KB API returned ${res.status} ${await res.text()}`);
       console.warn(`⚠️ KB API returned ${res.status} — using static knowledge base fallback`);
       return cached?.content ?? getItKnowledgeBase();
     }
 
     const content = await res.text();
     if (!content.trim()) {
-      if (strict) throw new KbFetchError("KB API returned empty content.");
       console.warn("⚠️ KB API returned empty content — using static knowledge base fallback");
       return cached?.content ?? getItKnowledgeBase();
     }
@@ -102,8 +89,6 @@ async function getKnowledgeBase(lang: "fr" | "en"): Promise<string> {
     kbCache.set(lang, { content, fetchedAt: Date.now() });
     return content;
   } catch (err) {
-    if (err instanceof KbFetchError) throw err;
-    if (strict) throw new KbFetchError(`KB API fetch failed: ${err instanceof Error ? err.message : String(err)}`);
     console.warn("⚠️ KB API fetch failed — using static knowledge base fallback:", err);
     return cached?.content ?? getItKnowledgeBase();
   }
@@ -143,19 +128,7 @@ export const POST: APIRoute = async ({ request }) => {
     .slice(-MAX_HISTORY_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_LENGTH) }));
 
-  let knowledgeBase: string;
-  try {
-    knowledgeBase = await getKnowledgeBase(lang);
-  } catch (err) {
-    if (err instanceof KbFetchError) {
-      console.error("🔧 [KB_DEBUG_NO_FALLBACK] remote KB fetch failed:", err.message);
-      return new Response(JSON.stringify({ error: `[KB DEBUG] ${err.message}` }), {
-        status: 503,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-    throw err;
-  }
+  const knowledgeBase = await getKnowledgeBase(lang);
 
   try {
     const systemInstructions = buildInstructions(lang, knowledgeBase);
