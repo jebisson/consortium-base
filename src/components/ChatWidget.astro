@@ -439,8 +439,11 @@ const starterQuestions = isFr
       chatLog.appendChild(row);
       if (role === "assistant") {
         // Long replies: scroll so the start of the new message is visible,
-        // instead of jumping straight to its tail at the bottom.
-        chatLog.scrollTop = row.offsetTop - 8;
+        // instead of jumping straight to its tail at the bottom. offsetTop
+        // is relative to the nearest *positioned* ancestor (#chatPanel),
+        // not #chatLog, so measure against the scroll container directly.
+        const target = row.getBoundingClientRect().top - chatLog.getBoundingClientRect().top + chatLog.scrollTop - 8;
+        chatLog.scrollTop = target;
       } else {
         chatLog.scrollTop = chatLog.scrollHeight;
       }
