@@ -93,6 +93,7 @@ const starterQuestions = isFr
   }
 
   #chatBubbleBtn {
+    position: relative;
     width: 60px;
     height: 60px;
     border-radius: 999px;
@@ -105,6 +106,36 @@ const starterQuestions = isFr
     cursor: pointer;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  #chatBubbleBtn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent, #e1a209) 55%, transparent);
+    pointer-events: none;
+  }
+  #chatWidget.attract #chatBubbleBtn::before {
+    animation: chatBubblePulse 2.6s ease-out infinite;
+  }
+  @keyframes chatBubblePulse {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent, #e1a209) 55%, transparent);
+      opacity: 1;
+    }
+    70% {
+      box-shadow: 0 0 0 16px transparent;
+      opacity: 0;
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #chatWidget.attract #chatBubbleBtn::before {
+      animation: none;
+    }
   }
   #chatBubbleBtn:hover {
     transform: scale(1.06);
@@ -378,6 +409,7 @@ const starterQuestions = isFr
     const HISTORY_KEY = "itAssistantHistory";
     const OPEN_KEY = "itAssistantOpen";
     const SEEN_LABEL_KEY = "itAssistantSeenLabel";
+    const EVER_OPENED_KEY = "itAssistantEverOpened";
 
     /** @type {{role: "user" | "assistant", content: string}[]} */
     let history = [];
@@ -405,7 +437,13 @@ const starterQuestions = isFr
       bubble.textContent = text;
       row.appendChild(bubble);
       chatLog.appendChild(row);
-      chatLog.scrollTop = chatLog.scrollHeight;
+      if (role === "assistant") {
+        // Long replies: scroll so the start of the new message is visible,
+        // instead of jumping straight to its tail at the bottom.
+        chatLog.scrollTop = row.offsetTop - 8;
+      } else {
+        chatLog.scrollTop = chatLog.scrollHeight;
+      }
     }
 
     function addTyping() {
@@ -458,6 +496,12 @@ const starterQuestions = isFr
       }
       if (open) {
         bubbleLabel.classList.remove("show");
+        widget.classList.remove("attract");
+        try {
+          localStorage.setItem(EVER_OPENED_KEY, "1");
+        } catch {
+          /* ignore */
+        }
         setTimeout(() => chatInput.focus(), 150);
       } else if (wasOpen) {
         resetChat();
@@ -538,6 +582,16 @@ const starterQuestions = isFr
         setTimeout(() => bubbleLabel.classList.add("show"), 1200);
         setTimeout(() => bubbleLabel.classList.remove("show"), 7000);
         sessionStorage.setItem(SEEN_LABEL_KEY, "1");
+      }
+    } catch {
+      /* ignore */
+    }
+
+    // Gentle attention pulse on the bubble for anyone who has never opened
+    // the chat yet, on every page until they do (not just once per session).
+    try {
+      if (!localStorage.getItem(EVER_OPENED_KEY) && !widget.classList.contains("open")) {
+        widget.classList.add("attract");
       }
     } catch {
       /* ignore */
