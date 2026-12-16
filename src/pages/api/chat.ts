@@ -1,6 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute } from "astro";
+import nodemailer from "nodemailer";
 import "dotenv/config";
 import { getItKnowledgeBase } from "../../lib/itKnowledgeBase";
 
@@ -11,6 +12,58 @@ const MAX_MESSAGE_LENGTH = 2000;
 const KB_CACHE_TTL_MS = 60 * 60 * 1000; // 1h, per CRM's guidance
 const KB_FETCH_TIMEOUT_MS = 5000;
 const KB_BASE_URL = "https://portail-ti.leconsortium.coop/api/public/kb";
+
+// ── Abuse guard (best-effort, in-memory per serverless instance — same
+// caveat as kbCache below: state resets on cold start and isn't shared
+// across instances, but it's enough to blunt a single script hammering
+// this endpoint, which is the realistic threat for a public chat widget).
+const COOLDOWN_MS = 2000; // minimum gap between messages from the same IP
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const RATE_LIMIT_MAX = 20; // max messages per IP per window
+const ALERT_COOLDOWN_MS = 30 * 60 * 1000; // don't re-alert on the same IP more than once per 30 min
+const MSG_COOLDOWN = "Trop rapide, patientez un instant avant de renvoyer un message.";
+const MSG_RATE_LIMITED = "Trop de messages envoyés. Réessayez dans quelques minutes.";
+
+interface IpState {
+  timestamps: number[];
+  lastRequestAt: number;
+  lastAlertAt: number;
+}
+const ipState = new Map<string, IpState>();
+
+function getClientIp(context: Parameters<APIRoute>[0]): string {
+  try {
+    if (context.clientAddress) return context.clientAddress;
+  } catch {
+    /* not available on this adapter/mode */
+  }
+  const xff = context.request.headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0].trim();
+  return "unknown";
+}
+
+async function sendAbuseAlert(ip: string, reason: string): Promise<void> {
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) return;
+  try {
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || "smtp.office365.com",
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: false,
+      auth: { user, pass },
+      tls: { ciphers: "TLSv1.2" },
+    });
+    await transporter.sendMail({
+      from: `"Assistant TI" <${user}>`,
+      to: process.env.MAIL_TO_CONTACT || "ti@leconsortium.coop",
+      subject: "⚠️ Abus détecté — Assistant TI (chatbot)",
+      html: `<p><strong>IP :</strong> ${ip}</p><p><strong>Raison :</strong> ${reason}</p><p><strong>Heure :</strong> ${new Date().toISOString()}</p>`,
+    });
+  } catch (err) {
+    console.error("⚠️ Abuse alert email failed:", err);
+  }
+}
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -100,7 +153,8 @@ function isValidMessage(m: unknown): m is ChatMessage {
   return (role === "user" || role === "assistant") && typeof content === "string" && content.length > 0;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async (context) => {
+  const { request } = context;
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     console.error("❌ ANTHROPIC_API_KEY missing — chat endpoint cannot run");
@@ -108,6 +162,38 @@ export const POST: APIRoute = async ({ request }) => {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
+  }
+
+  const ip = getClientIp(context);
+  const now = Date.now();
+  let state = ipState.get(ip);
+  if (!state) {
+    state = { timestamps: [], lastRequestAt: 0, lastAlertAt: 0 };
+    ipState.set(ip, state);
+  }
+
+  const prevRequestAt = state.lastRequestAt;
+  state.lastRequestAt = now;
+  if (prevRequestAt && now - prevRequestAt < COOLDOWN_MS) {
+    return new Response(JSON.stringify({ error: MSG_COOLDOWN }), { status: 429, headers: { "Content-Type": "application/json" } });
+  }
+
+  state.timestamps = state.timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (state.timestamps.length >= RATE_LIMIT_MAX) {
+    if (now - state.lastAlertAt > ALERT_COOLDOWN_MS) {
+      state.lastAlertAt = now;
+      sendAbuseAlert(ip, `${state.timestamps.length} messages reçus en ${Math.round(RATE_LIMIT_WINDOW_MS / 60000)} minutes (limite : ${RATE_LIMIT_MAX}).`).catch(() => {});
+    }
+    return new Response(JSON.stringify({ error: MSG_RATE_LIMITED }), { status: 429, headers: { "Content-Type": "application/json" } });
+  }
+  state.timestamps.push(now);
+
+  // Best-effort cap so a flood of distinct IPs can't grow this map forever
+  // between cold starts.
+  if (ipState.size > 5000) {
+    for (const [key, s] of ipState) {
+      if (now - s.lastRequestAt > RATE_LIMIT_WINDOW_MS) ipState.delete(key);
+    }
   }
 
   let body: unknown;
