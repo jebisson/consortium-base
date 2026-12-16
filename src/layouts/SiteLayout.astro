@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import { tenant } from "../config/tenant";
 import { t, getOtherLang, getTenantLabel, brandify } from "../i18n/utils";
+import ChatWidget from "../components/ChatWidget.astro";
 
 interface Props {
   title?: string;
@@ -576,5 +577,7 @@ const breadcrumbSchema = !isHomePage ? {
       });
       document.addEventListener("click", () => dropdown?.classList.remove("open"));
     </script>
+
+    {tenant.id === "consortium" && <ChatWidget lang={lang} />}
   </body>
 </html>

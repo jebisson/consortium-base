@@ -1,0 +1,523 @@
+---
+interface Props {
+  lang: string;
+}
+const { lang } = Astro.props;
+const isFr = lang === "fr";
+
+const starterQuestions = isFr
+  ? [
+      "Quel est le prix de la sauvegarde Microsoft 365 ?",
+      "C'est quoi le MFA ?",
+      "Vos banques d'heures de support TI ?",
+    ]
+  : [
+      "What does Microsoft 365 backup cost?",
+      "What is MFA?",
+      "Your IT support hour banks?",
+    ];
+---
+
+<div id="chatWidget">
+  <!-- BUBBLE -->
+  <button
+    type="button"
+    id="chatBubbleBtn"
+    aria-label={isFr ? "Ouvrir l'assistant TI" : "Open IT assistant"}
+    aria-expanded="false"
+  >
+    <svg id="chatIconOpen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3.75h5.25m-9.75 2.636c0 1.645 1.123 3.075 2.75 3.374A42.42 42.42 0 008.5 18.25c.676.01 1.343.034 2 .07v3.18l4.586-3.868c.199-.006.397-.014.595-.023 1.627-.299 2.819-1.76 2.819-3.42V7.72c0-1.69-1.225-3.166-2.9-3.396A41.526 41.526 0 008 4.25c-1.56 0-3.1.088-4.614.26C1.71 4.74.75 5.912.75 7.335v7.5z" />
+    </svg>
+    <svg id="chatIconClose" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+    </svg>
+  </button>
+  <span id="chatBubbleLabel">{isFr ? "Une question sur nos services TI ?" : "A question about our IT services?"}</span>
+
+  <!-- PANEL -->
+  <div id="chatPanel" role="dialog" aria-label={isFr ? "Assistant TI" : "IT Assistant"}>
+    <header id="chatPanelHeader">
+      <div>
+        <p id="chatPanelTitle">{isFr ? "Assistant TI" : "IT Assistant"}</p>
+        <p id="chatPanelSubtitle">{isFr ? "Réponses générales, information seulement" : "General answers, information only"}</p>
+      </div>
+      <button type="button" id="chatCloseBtn" aria-label={isFr ? "Fermer" : "Close"}>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </header>
+
+    <div id="chatLog" aria-live="polite">
+      <div id="chatEmptyState">
+        <p>{isFr ? "Essayez une question :" : "Try a question:"}</p>
+        <div id="chatStarters">
+          {starterQuestions.map((q) => (
+            <button type="button" class="chat-chip chat-starter" data-prompt={q}>{q}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <form id="chatForm">
+      <textarea
+        id="chatInput"
+        rows="1"
+        placeholder={isFr ? "Écrivez votre question…" : "Type your question…"}
+      ></textarea>
+      <button type="submit" id="chatSendBtn" aria-label={isFr ? "Envoyer" : "Send"}>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
+          <path d="M3.478 2.405a.75.75 0 00-.926.94l2.432 7.905H13.5a.75.75 0 010 1.5H4.984l-2.432 7.905a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.405z" />
+        </svg>
+      </button>
+    </form>
+    <p id="chatDisclaimer">
+      {isFr
+        ? "Information générale seulement, pas un avis professionnel."
+        : "General information only, not professional advice."}
+    </p>
+  </div>
+</div>
+
+<style>
+  #chatWidget {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 2147483000;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-family: inherit;
+  }
+
+  #chatBubbleBtn {
+    width: 60px;
+    height: 60px;
+    border-radius: 999px;
+    background: var(--accent, #e1a209);
+    color: #111;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  #chatBubbleBtn:hover {
+    transform: scale(1.06);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(0, 0, 0, 0.3);
+  }
+  #chatBubbleBtn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #e1a209) 50%, white);
+  }
+  #chatBubbleBtn svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  #chatBubbleLabel {
+    position: absolute;
+    right: 70px;
+    bottom: 14px;
+    max-width: 180px;
+    background: var(--card, #1a1a1a);
+    color: var(--text, #fff);
+    border: 1px solid color-mix(in srgb, var(--accent, #e1a209) 30%, transparent);
+    border-radius: 0.75rem;
+    padding: 0.55rem 0.8rem;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    opacity: 0;
+    transform: translateY(4px);
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  #chatBubbleLabel.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  #chatWidget.open #chatBubbleLabel {
+    display: none;
+  }
+
+  #chatPanel {
+    display: none;
+    flex-direction: column;
+    position: absolute;
+    right: 0;
+    bottom: 74px;
+    width: min(380px, calc(100vw - 2rem));
+    height: min(600px, calc(100vh - 7.5rem));
+    background: color-mix(in srgb, var(--bg, #121212) 92%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid color-mix(in srgb, var(--accent, #e1a209) 20%, transparent);
+    border-radius: 1.1rem;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+  #chatWidget.open #chatPanel {
+    display: flex;
+  }
+
+  #chatPanelHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 0.9rem 1rem 0.75rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--text, #fff) 8%, transparent);
+    flex-shrink: 0;
+  }
+  #chatPanelTitle {
+    margin: 0;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--text, #fff);
+  }
+  #chatPanelSubtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.72rem;
+    color: color-mix(in srgb, var(--text, #fff) 55%, transparent);
+  }
+  #chatCloseBtn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: color-mix(in srgb, var(--text, #fff) 60%, transparent);
+    padding: 0.25rem;
+    line-height: 0;
+  }
+  #chatCloseBtn:hover {
+    color: var(--text, #fff);
+  }
+
+  #chatLog {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--accent, #e1a209) 40%, transparent) transparent;
+  }
+
+  #chatEmptyState {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.6rem;
+  }
+  #chatEmptyState p {
+    margin: 0;
+    font-size: 0.78rem;
+    color: color-mix(in srgb, var(--text, #fff) 55%, transparent);
+  }
+  #chatStarters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: center;
+  }
+
+  .chat-chip {
+    background: color-mix(in srgb, var(--text, #fff) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent, #e1a209) 25%, transparent);
+    color: color-mix(in srgb, var(--text, #fff) 85%, transparent);
+    border-radius: 999px;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .chat-chip:hover {
+    border-color: color-mix(in srgb, var(--accent, #e1a209) 60%, transparent);
+    background: color-mix(in srgb, var(--accent, #e1a209) 10%, transparent);
+  }
+
+  .chat-row {
+    display: flex;
+  }
+  .chat-row.user {
+    justify-content: flex-end;
+  }
+  .chat-row.assistant {
+    justify-content: flex-start;
+  }
+  .chat-bubble {
+    border-radius: 1rem;
+    padding: 0.55rem 0.8rem;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    max-width: 85%;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .chat-bubble.user {
+    background: var(--accent, #e1a209);
+    color: #111;
+    border-bottom-right-radius: 0.25rem;
+  }
+  .chat-bubble.assistant {
+    background: color-mix(in srgb, var(--text, #fff) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text, #fff) 10%, transparent);
+    color: var(--text, #fff);
+    border-bottom-left-radius: 0.25rem;
+  }
+
+  .chat-typing-dot {
+    animation: chatTypingPulse 1.1s infinite ease-in-out;
+  }
+  .chat-typing-dot:nth-child(2) { animation-delay: 0.15s; }
+  .chat-typing-dot:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes chatTypingPulse {
+    0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-2px); }
+  }
+
+  #chatForm {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid color-mix(in srgb, var(--text, #fff) 8%, transparent);
+    flex-shrink: 0;
+  }
+  #chatInput {
+    flex: 1;
+    resize: none;
+    max-height: 100px;
+    background: color-mix(in srgb, var(--text, #fff) 6%, var(--bg, #121212));
+    border: 1px solid color-mix(in srgb, var(--text, #fff) 14%, transparent);
+    color: var(--text, #fff);
+    border-radius: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.82rem;
+    font-family: inherit;
+  }
+  #chatInput:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #e1a209) 30%, transparent);
+  }
+  #chatSendBtn {
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    border-radius: 0.75rem;
+    background: var(--accent, #e1a209);
+    color: #111;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: filter 0.15s, transform 0.1s;
+  }
+  #chatSendBtn:hover {
+    filter: brightness(1.1);
+  }
+  #chatSendBtn:active {
+    transform: scale(0.95);
+  }
+  #chatSendBtn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  #chatDisclaimer {
+    margin: 0;
+    padding: 0 1rem 0.75rem;
+    font-size: 0.65rem;
+    text-align: center;
+    color: color-mix(in srgb, var(--text, #fff) 42%, transparent);
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 480px) {
+    #chatWidget {
+      right: 1rem;
+      bottom: 1rem;
+    }
+    #chatPanel {
+      width: calc(100vw - 2rem);
+      height: calc(100vh - 7rem);
+    }
+  }
+</style>
+
+<script define:vars={{
+  isFr,
+  msgError: isFr ? "Une erreur est survenue. Réessayez dans un instant." : "Something went wrong. Please try again.",
+}}>
+  (function () {
+    const widget = document.getElementById("chatWidget");
+    const bubbleBtn = document.getElementById("chatBubbleBtn");
+    const bubbleLabel = document.getElementById("chatBubbleLabel");
+    const iconOpen = document.getElementById("chatIconOpen");
+    const iconClose = document.getElementById("chatIconClose");
+    const closeBtn = document.getElementById("chatCloseBtn");
+    const chatLog = document.getElementById("chatLog");
+    const emptyState = document.getElementById("chatEmptyState");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const sendBtn = document.getElementById("chatSendBtn");
+
+    const HISTORY_KEY = "itAssistantHistory";
+    const OPEN_KEY = "itAssistantOpen";
+    const SEEN_LABEL_KEY = "itAssistantSeenLabel";
+
+    /** @type {{role: "user" | "assistant", content: string}[]} */
+    let history = [];
+    try {
+      history = JSON.parse(sessionStorage.getItem(HISTORY_KEY) || "[]");
+    } catch {
+      history = [];
+    }
+    let sending = false;
+
+    function persist() {
+      try {
+        sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      } catch {
+        /* ignore (private browsing / quota) */
+      }
+    }
+
+    function addBubble(role, text) {
+      if (emptyState && emptyState.parentNode) emptyState.remove();
+      const row = document.createElement("div");
+      row.className = `chat-row ${role}`;
+      const bubble = document.createElement("div");
+      bubble.className = `chat-bubble ${role}`;
+      bubble.textContent = text;
+      row.appendChild(bubble);
+      chatLog.appendChild(row);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function addTyping() {
+      const row = document.createElement("div");
+      row.className = "chat-row assistant";
+      row.id = "chatTyping";
+      row.innerHTML = `<div class="chat-bubble assistant" style="display:flex; gap:4px;">
+        <span class="chat-typing-dot" style="color: var(--accent, #e1a209);">●</span>
+        <span class="chat-typing-dot" style="color: var(--accent, #e1a209);">●</span>
+        <span class="chat-typing-dot" style="color: var(--accent, #e1a209);">●</span>
+      </div>`;
+      chatLog.appendChild(row);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+    function removeTyping() {
+      document.getElementById("chatTyping")?.remove();
+    }
+
+    function renderHistory() {
+      history.forEach((m) => addBubble(m.role, m.content));
+    }
+
+    function setOpen(open) {
+      widget.classList.toggle("open", open);
+      bubbleBtn.setAttribute("aria-expanded", String(open));
+      iconOpen.style.display = open ? "none" : "block";
+      iconClose.style.display = open ? "block" : "none";
+      try {
+        sessionStorage.setItem(OPEN_KEY, open ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      if (open) {
+        bubbleLabel.classList.remove("show");
+        setTimeout(() => chatInput.focus(), 150);
+      }
+    }
+
+    bubbleBtn.addEventListener("click", () => {
+      setOpen(!widget.classList.contains("open"));
+    });
+    closeBtn.addEventListener("click", () => setOpen(false));
+
+    document.querySelectorAll(".chat-starter").forEach((btn) => {
+      btn.addEventListener("click", () => sendMessage(btn.getAttribute("data-prompt")));
+    });
+
+    async function sendMessage(rawText) {
+      const text = (rawText ?? chatInput.value).trim();
+      if (!text || sending) return;
+
+      addBubble("user", text);
+      history.push({ role: "user", content: text });
+      persist();
+      chatInput.value = "";
+      chatInput.style.height = "auto";
+
+      sending = true;
+      sendBtn.disabled = true;
+      addTyping();
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: history }),
+        });
+        const data = await res.json();
+        removeTyping();
+        if (!res.ok || !data.reply) {
+          addBubble("assistant", data.error || msgError);
+        } else {
+          addBubble("assistant", data.reply);
+          history.push({ role: "assistant", content: data.reply });
+          persist();
+        }
+      } catch {
+        removeTyping();
+        addBubble("assistant", msgError);
+      } finally {
+        sending = false;
+        sendBtn.disabled = false;
+      }
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendMessage();
+    });
+    chatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+    chatInput.addEventListener("input", () => {
+      chatInput.style.height = "auto";
+      chatInput.style.height = Math.min(chatInput.scrollHeight, 100) + "px";
+    });
+
+    // Rehydrate from a previous page view in this tab session
+    if (history.length > 0) renderHistory();
+    try {
+      if (sessionStorage.getItem(OPEN_KEY) === "1") setOpen(true);
+    } catch {
+      /* ignore */
+    }
+
+    // First-visit nudge: show the label once per browser session, then fade it
+    try {
+      if (!sessionStorage.getItem(SEEN_LABEL_KEY) && !widget.classList.contains("open")) {
+        setTimeout(() => bubbleLabel.classList.add("show"), 1200);
+        setTimeout(() => bubbleLabel.classList.remove("show"), 7000);
+        sessionStorage.setItem(SEEN_LABEL_KEY, "1");
+      }
+    } catch {
+      /* ignore */
+    }
+  })();
+</script>
