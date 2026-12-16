@@ -223,21 +223,18 @@ const starterQuestions = isFr
   }
   #chatStarters {
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    width: 100%;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: center;
   }
 
   .chat-chip {
-    background: color-mix(in srgb, var(--text, #fff) 8%, transparent);
+    background: color-mix(in srgb, var(--text, #fff) 6%, transparent);
     border: 1px solid color-mix(in srgb, var(--accent, #e1a209) 25%, transparent);
-    color: color-mix(in srgb, var(--text, #fff) 90%, transparent);
-    border-radius: 0.9rem;
-    padding: 0.65rem 0.9rem;
-    font-size: 0.82rem;
-    line-height: 1.35;
-    text-align: center;
-    width: 100%;
+    color: color-mix(in srgb, var(--text, #fff) 85%, transparent);
+    border-radius: 999px;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.72rem;
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s;
   }
@@ -271,8 +268,8 @@ const starterQuestions = isFr
     border-bottom-right-radius: 0.25rem;
   }
   .chat-bubble.assistant {
-    background: color-mix(in srgb, var(--text, #fff) 7%, transparent);
-    border: 1px solid color-mix(in srgb, var(--text, #fff) 10%, transparent);
+    background: color-mix(in srgb, var(--text, #fff) 14%, var(--bg, #121212));
+    border: 1px solid color-mix(in srgb, var(--text, #fff) 14%, transparent);
     color: var(--text, #fff);
     border-bottom-left-radius: 0.25rem;
   }
