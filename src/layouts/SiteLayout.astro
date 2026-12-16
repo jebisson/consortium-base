@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import { tenant } from "../config/tenant";
 import { t, getOtherLang, getTenantLabel, brandify } from "../i18n/utils";
+import ChatWidget from "../components/ChatWidget.astro";
 
 interface Props {
   title?: string;
@@ -509,9 +510,6 @@ const breadcrumbSchema = !isHomePage ? {
                 <li><a href={`/${lang}/survey`} class="text-xs hover:underline" style="color: color-mix(in srgb, var(--text) 65%, transparent);">{tr.common.nav.survey}</a></li>
                 <li><a href={`/${lang}/lexique-ti`} class="text-xs hover:underline" style="color: color-mix(in srgb, var(--text) 65%, transparent);">{tr.common.nav.lexique}</a></li>
                 <li><a href={`/fr/blog`} class="text-xs hover:underline" style="color: color-mix(in srgb, var(--text) 65%, transparent);">{lang === "fr" ? "Blogue TI" : "IT Blog"}</a></li>
-                {tenant.id === "consortium" && (
-                  <li><a href={`/${lang}/assistant`} class="text-xs hover:underline" style="color: color-mix(in srgb, var(--text) 65%, transparent);">{lang === "fr" ? "Assistant TI" : "IT Assistant"}</a></li>
-                )}
               </ul>
             </div>
             <!-- Général -->
@@ -581,5 +579,7 @@ const breadcrumbSchema = !isHomePage ? {
       });
       document.addEventListener("click", () => dropdown?.classList.remove("open"));
     </script>
+
+    {tenant.id === "consortium" && <ChatWidget lang={lang} />}
   </body>
 </html>
