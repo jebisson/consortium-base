@@ -23,13 +23,45 @@ const RATE_LIMIT_MAX = 20; // max messages per IP per window
 const ALERT_COOLDOWN_MS = 30 * 60 * 1000; // don't re-alert on the same IP more than once per 30 min
 const MSG_COOLDOWN = "Trop rapide, patientez un instant avant de renvoyer un message.";
 const MSG_RATE_LIMITED = "Trop de messages envoyés. Réessayez dans quelques minutes.";
+const MSG_TURNSTILE_FAILED = "Vérification anti-robot requise. Rechargez la page et réessayez.";
 
 interface IpState {
   timestamps: number[];
   lastRequestAt: number;
   lastAlertAt: number;
+  turnstileVerified: boolean;
 }
 const ipState = new Map<string, IpState>();
+
+// Verify a Cloudflare Turnstile token server-side (same boundary as
+// /api/submit.ts). Checked only once per IP — after the first message
+// passes, that IP is trusted for the rest of its (in-memory) session so
+// the widget isn't re-challenging on every message.
+async function verifyTurnstile(token: unknown, remoteip: string): Promise<boolean> {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) {
+    console.error("❌ TURNSTILE_SECRET_KEY missing — refusing to accept unverified chat messages");
+    return false;
+  }
+  if (typeof token !== "string" || !token) return false;
+
+  try {
+    const params = new URLSearchParams({ secret, response: token });
+    if (remoteip && remoteip !== "unknown") params.set("remoteip", remoteip);
+
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params,
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = (await res.json()) as { success: boolean };
+    return data.success === true;
+  } catch (err) {
+    console.error("❌ Turnstile verification request failed:", err);
+    return false;
+  }
+}
 
 function getClientIp(context: Parameters<APIRoute>[0]): string {
   try {
@@ -168,7 +200,7 @@ export const POST: APIRoute = async (context) => {
   const now = Date.now();
   let state = ipState.get(ip);
   if (!state) {
-    state = { timestamps: [], lastRequestAt: 0, lastAlertAt: 0 };
+    state = { timestamps: [], lastRequestAt: 0, lastAlertAt: 0, turnstileVerified: false };
     ipState.set(ip, state);
   }
 
@@ -206,6 +238,14 @@ export const POST: APIRoute = async (context) => {
   const rawMessages = (body as Record<string, unknown>)?.messages;
   if (!Array.isArray(rawMessages) || !rawMessages.every(isValidMessage) || rawMessages.length === 0) {
     return new Response(JSON.stringify({ error: "Requête invalide." }), { status: 400, headers: { "Content-Type": "application/json" } });
+  }
+
+  if (!state.turnstileVerified) {
+    const ok = await verifyTurnstile((body as Record<string, unknown>)?.turnstileToken, ip);
+    if (!ok) {
+      return new Response(JSON.stringify({ error: MSG_TURNSTILE_FAILED }), { status: 403, headers: { "Content-Type": "application/json" } });
+    }
+    state.turnstileVerified = true;
   }
 
   const lang = (body as Record<string, unknown>)?.lang === "en" ? "en" : "fr";
