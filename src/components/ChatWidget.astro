@@ -4,6 +4,7 @@ interface Props {
 }
 const { lang } = Astro.props;
 const isFr = lang === "fr";
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
 
 const starterQuestions = isFr
   ? [
@@ -19,6 +20,19 @@ const starterQuestions = isFr
 ---
 
 <div id="chatWidget">
+  <!-- Invisible anti-bot check, resolved silently in the background. Its
+       token is only sent with the first message of a session; once the
+       server accepts it, the IP is trusted for the rest of the session. -->
+  <div
+    id="chatTurnstile"
+    class="cf-turnstile"
+    data-sitekey={turnstileSiteKey}
+    data-size="invisible"
+    data-action="chat"
+    data-callback="chatTurnstileReady"
+    data-expired-callback="chatTurnstileExpired"
+  ></div>
+
   <!-- BUBBLE -->
   <button
     type="button"
@@ -411,6 +425,26 @@ const starterQuestions = isFr
     const SEEN_LABEL_KEY = "itAssistantSeenLabel";
     const EVER_OPENED_KEY = "itAssistantEverOpened";
 
+    // Anti-bot token: resolved silently in the background on page load.
+    // Sent with the first message only; the server trusts this IP for the
+    // rest of the session once that first message is accepted.
+    let turnstileToken = null;
+    let turnstileVerified = false;
+    window.chatTurnstileReady = function (token) {
+      turnstileToken = token;
+    };
+    window.chatTurnstileExpired = function () {
+      turnstileToken = null;
+    };
+
+    async function waitForTurnstileToken(maxWaitMs) {
+      const start = Date.now();
+      while (!turnstileToken && Date.now() - start < maxWaitMs) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return turnstileToken;
+    }
+
     /** @type {{role: "user" | "assistant", content: string}[]} */
     let history = [];
     try {
@@ -533,13 +567,26 @@ const starterQuestions = isFr
       addTyping();
 
       try {
+        let tokenForRequest;
+        if (!turnstileVerified) {
+          tokenForRequest = await waitForTurnstileToken(4000);
+        }
+
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: history, lang: isFr ? "fr" : "en" }),
+          body: JSON.stringify({ messages: history, lang: isFr ? "fr" : "en", turnstileToken: tokenForRequest }),
         });
         const data = await res.json();
         removeTyping();
+        if (res.ok && data.reply) {
+          turnstileVerified = true;
+        } else if (res.status === 403) {
+          // Verification failed or the token expired before we could use
+          // it — force a fresh challenge so the next attempt can succeed.
+          turnstileToken = null;
+          window.turnstile?.reset(document.getElementById("chatTurnstile"));
+        }
         if (!res.ok || !data.reply) {
           addBubble("assistant", data.error || msgError);
         } else {
